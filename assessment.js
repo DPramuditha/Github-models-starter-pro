@@ -54,3 +54,98 @@
 // Example:
 // User: "How do I create a function in JavaScript?"
 // Bot: "You can create a function using the `function` keyword or as an arrow function. Here's an example: ..."
+
+import OpenAI from "openai";
+import dotenv from "dotenv";
+import readline from "readline";
+
+dotenv.config();
+
+const token = process.env["GITHUB_TOKEN"];
+const endpoint = "https://models.github.ai/inference";
+const modelName = "openai/gpt-4o";
+
+if(!token) {
+  console.error("❌GitHub token is not defined");
+  process.exit(1);
+}
+
+
+export async function main() {
+
+    const client = new OpenAI({
+        apiKey: token,
+        baseURL: endpoint
+    });
+
+    const rl = readline.createInterface({
+        input: process.stdin,
+        output: process.stdout
+    });
+
+    let conversationHistory = [
+        {
+            role:"system",
+            content: "Provide meaningful coding guidance based on user queries, Support various programming languages and concepts,Offer code examples, explanations, and best practices,Handle debugging help and code review suggestions"
+
+        }
+    ];
+
+    function createSpinner(label = "Loading...") {
+        const spinner = ['⠋','⠙','⠸','⠴','⠦','⠇'];
+        let i = 0, t;
+        return {
+            start: () => {
+                process.stdout.write(label);
+                t = setInterval(() => {
+                    process.stdout.write(`\r${label} ${spinner[i++]}`);
+                    i %= spinner.length;
+                }, 100);
+            },
+            stop: () => {
+                if (t) {
+                    clearInterval(t);
+                    process.stdout.write(`\r${label} Done!\n`);
+                }
+            }
+        }
+    }
+    async function chatLoop() {
+        rl.question('You: ', async (input) => {
+            if(input.trim().toLowerCase() === "exit"){
+                rl.close();
+                console.log("Exiting chat... Goodbye!👋");
+                return;
+            }
+
+            conversationHistory.push({role:"user", content: input});
+            const spinner = createSpinner("🤖 Thinking");
+            spinner.start();
+
+            try{
+                const response = await client.chat.completions.create({
+                model: modelName,
+                messages: conversationHistory
+                
+                });
+            const assistantReply = response.choices[0].message.content;
+            spinner.stop();
+            console.log("🤖 Assistant:", assistantReply);
+            conversationHistory.push({ role: "assistant", content: assistantReply })
+
+
+            } catch (error) {
+                console.error("❌Error occurred while communicating with the API:", error);
+            }
+            chatLoop();
+        });
+        
+    }
+    console.log("🤖 Hello! I'm your coding assistant. Ask me anything about coding. Type 'exit' to end the conversation.");
+    console.log("I can help you with programming questions, debugging, and best practices.");
+    console.log(`🧠 Model: ${modelName}`);
+    chatLoop();
+}
+main().catch((err) => {
+    console.error("❌Error occurred in main:", err);
+});
